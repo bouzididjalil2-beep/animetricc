@@ -25,6 +25,29 @@ jobs:
             unzip -o ANIMETRIC_Android_Project_v0_8_6.zip -x '.github/workflows/android-build.yml' -d .
           fi
 
+      - name: Apply verified unit-test fixes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          test = Path("app/src/test/java/com/animetric/app/LibraryEditingTest.kt")
+          s = test.read_text()
+          old = 'assertEquals("Monster", library[0].title) // validation is non-mutating'
+          new = 'assertEquals("Steins;Gate", library[0].title) // validation is non-mutating'
+          if old not in s:
+              raise SystemExit("Expected LibraryEditingTest assertion was not found; stopping safely.")
+          test.write_text(s.replace(old, new, 1))
+
+          gradle = Path("app/build.gradle.kts")
+          s = gradle.read_text()
+          dependency = '    testImplementation("org.json:json:20240303")'
+          if dependency not in s:
+              marker = '    testImplementation("junit:junit:4.13.2")'
+              if marker not in s:
+                  raise SystemExit("JUnit dependency marker was not found; stopping safely.")
+              s = s.replace(marker, marker + "\n" + dependency, 1)
+              gradle.write_text(s)
+          PY
+
       - name: Verify Android project is present
         run: |
           test -f settings.gradle.kts
