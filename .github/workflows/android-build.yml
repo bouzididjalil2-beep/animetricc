@@ -48,6 +48,17 @@ jobs:
               gradle.write_text(s)
           PY
 
+      - name: Package source snapshot for review
+        run: |
+          zip -qr /tmp/ANIMETRIC-source-review.zip app/src app/build.gradle.kts settings.gradle.kts build.gradle.kts gradle.properties 2>/dev/null || true
+      - name: Upload source snapshot for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANIMETRIC-source-review
+          path: /tmp/ANIMETRIC-source-review.zip
+          if-no-files-found: warn
+          retention-days: 3
+
       - name: Verify Android project is present
         run: |
           test -f settings.gradle.kts
