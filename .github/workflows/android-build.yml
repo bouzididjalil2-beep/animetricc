@@ -16,6 +16,12 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Unpack uploaded ANIMETRIC project archive
+        run: |
+          if [ -f ANIMETRIC_Android_Project_v0_8_6.zip ]; then
+            unzip -o ANIMETRIC_Android_Project_v0_8_6.zip -x '.github/workflows/android-build.yml' -d .
+          fi
+
       - name: Verify Android project is present
         run: |
           test -f settings.gradle.kts
