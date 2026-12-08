@@ -100,6 +100,86 @@ jobs:
               gradle.write_text(g.replace(marker, marker + "\n" + animation_dep, 1))
           PY
 
+      - name: Add large offline anime catalog
+        run: |
+          mkdir -p app/src/main/assets
+          curl -L --fail --retry 3 --retry-delay 2 \
+            https://raw.githubusercontent.com/subhajeetch-fl/anime-mapper/main/data/anime-index.json \
+            -o app/src/main/assets/anime-index.json
+          curl -L --fail --retry 3 --retry-delay 2 \
+            https://raw.githubusercontent.com/subhajeetch-fl/anime-mapper/main/LICENSE \
+            -o app/src/main/assets/ANIME-CATALOG-LICENSE.txt
+          test -s app/src/main/assets/anime-index.json
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/animetric/app/MainActivity.kt")
+          s = p.read_text()
+          start = s.find("    LaunchedEffect(query, catalogRetry) {")
+          end = s.find("\n    val scenePicker =", start)
+          if start < 0 or end < 0:
+              raise SystemExit("Catalog search effect anchors were not found; stopping safely.")
+          replacement = r"""
+              LaunchedEffect(query, catalogRetry) {
+                  val term = query.trim()
+                  if (term.length < 2) {
+                      catalogResults = emptyList()
+                      catalogLoading = false
+                      catalogError = ""
+                  } else {
+                      val cached = store.loadCatalog(term)
+                      val offline = try {
+                          withContext(Dispatchers.IO) { OfflineAnimeCatalog.search(context, term, 40) }
+                      } catch (_: Exception) {
+                          emptyList()
+                      }
+                      fun combineCatalog(primary: List<CatalogAnime>, fallback: List<CatalogAnime>): List<CatalogAnime> =
+                          (primary + fallback)
+                              .distinctBy { if (it.malId > 0) "mal:" + it.malId.toString() else normalizeLibraryTitle(it.title) }
+                              .take(50)
+
+                      val initialResults = combineCatalog(cached, offline)
+                      catalogResults = initialResults
+                      catalogError = ""
+                      if (!hasValidatedInternet(context)) {
+                          catalogLoading = false
+                          if (initialResults.isEmpty()) {
+                              catalogError = "لا يوجد اتصال بالإنترنت، ولم نعثر على نتائج محلية لهذا البحث."
+                          }
+                          return@LaunchedEffect
+                      }
+
+                      catalogLoading = true
+                      delay(450)
+                      try {
+                          val fresh = searchAnimeCatalog(term)
+                          currentCoroutineContext().ensureActive()
+                          val merged = combineCatalog(fresh, offline)
+                          catalogResults = merged
+                          store.saveCatalog(term, merged)
+                      } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                          throw cancelled
+                      } catch (_: Exception) {
+                          catalogResults = initialResults
+                          if (initialResults.isEmpty()) {
+                              catalogError = "تعذّر الاتصال بالمكتبة. تحقق من الإنترنت ثم اضغط لإعادة المحاولة."
+                          } else {
+                              catalogError = "تعذّر تحديث النتائج عبر الإنترنت؛ نعرض نتائج المكتبة المحلية."
+                          }
+                      } finally {
+                          if (currentCoroutineContext().isActive) catalogLoading = false
+                      }
+                  }
+              }
+          """
+          s = s[:start] + replacement.strip("\n") + s[end:]
+          old = 'Text("بيانات الأعمال وأغلفتها من MyAnimeList عبر Jikan API", color = Muted, fontSize = 10.sp)'
+          new = 'Text("مكتبة محلية كبيرة تعمل دون إنترنت + نتائج إضافية عبر الإنترنت", color = Muted, fontSize = 10.sp)'
+          if old not in s:
+              raise SystemExit("Catalog source label was not found.")
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+          PY
+
       - name: Package source snapshot for review
         run: |
           zip -qr /tmp/ANIMETRIC-source-review.zip app/src app/build.gradle.kts settings.gradle.kts build.gradle.kts gradle.properties 2>/dev/null || true
