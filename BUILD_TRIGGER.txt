@@ -5,3 +5,5 @@ source-review=2026-12-08T23:22:09.069Z
 navigation-polish=1
 
 navigation-fix=2
+
+navigation-content-parameter=2
