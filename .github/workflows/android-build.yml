@@ -78,6 +78,10 @@ jobs:
           old_call = "                    when (page) {\n                        \"home\" -> HomePage(items, onOpenLibrary = { page = \"library\" })"
           if old_call not in s: raise SystemExit("Page renderer anchor missing")
           s = s.replace(old_call, "                    when (visiblePage) {\n                        \"home\" -> HomePage(items, onOpenLibrary = { page = \"library\" })", 1)
+          lambda_anchor = "                    onProfile = { profileOpen = true }\n                ) {\n                    when (visiblePage) {"
+          lambda_replacement = "                    onProfile = { profileOpen = true }\n                ) { visiblePage ->\n                    when (visiblePage) {"
+          if lambda_anchor not in s: raise SystemExit("Page lambda anchor missing")
+          s = s.replace(lambda_anchor, lambda_replacement, 1)
           old_scaffold = "fun AppScaffold(page: String, onPage: (String) -> Unit, onProfile: () -> Unit, content: @Composable () -> Unit) {\n    Column(Modifier.fillMaxSize()) {"
           new_scaffold = "fun AppScaffold(page: String, onPage: (String) -> Unit, onProfile: () -> Unit, content: @Composable (String) -> Unit) {\n    Column(Modifier.fillMaxSize()) {"
           if old_scaffold not in s: raise SystemExit("AppScaffold signature anchor missing")
