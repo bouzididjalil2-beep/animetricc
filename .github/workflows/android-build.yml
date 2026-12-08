@@ -69,110 +69,31 @@ jobs:
               "import androidx.compose.ui.graphics.graphicsLayer",
           ]
           anchor = "import androidx.activity.compose.setContent\n"
-          if anchor not in s:
-              raise SystemExit("MainActivity import anchor missing")
+          if anchor not in s: raise SystemExit("MainActivity import anchor missing")
           s = s.replace(anchor, anchor + "\n".join(x for x in imports if x not in s) + "\n", 1)
-          back_anchor = '    var language by remember { mutableStateOf(AppLanguage.normalize(store.language())) }\n'
-          if back_anchor not in s:
-              raise SystemExit("Navigation back-handler anchor missing")
+          back_anchor = "    var language by remember { mutableStateOf(AppLanguage.normalize(store.language())) }\n"
+          if back_anchor not in s: raise SystemExit("Back handler anchor missing")
           if 'BackHandler(enabled = page != "home"' not in s:
-              s = s.replace(back_anchor, back_anchor + '\n    BackHandler(enabled = page != "home" && page != "intro") { page = "home" }\n', 1)
-          old_call = '''                    when (page) {
-                        "home" -> HomePage(items, onOpenLibrary = { page = "library" })'''
-          new_call = '''                    when (visiblePage) {
-                        "home" -> HomePage(items, onOpenLibrary = { page = "library" })'''
-          if old_call not in s:
-              raise SystemExit("Page renderer anchor missing")
-          s = s.replace(old_call, new_call, 1)
-          old_scaffold = '''fun AppScaffold(page: String, onPage: (String) -> Unit, onProfile: () -> Unit, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize()) {'''
-          new_scaffold = '''fun AppScaffold(page: String, onPage: (String) -> Unit, onProfile: () -> Unit, content: @Composable (String) -> Unit) {
-    Column(Modifier.fillMaxSize()) {'''
-          if old_scaffold not in s:
-              raise SystemExit("AppScaffold signature anchor missing")
+              s = s.replace(back_anchor, back_anchor + "\n    BackHandler(enabled = page != \"home\" && page != \"intro\") { page = \"home\" }\n", 1)
+          old_call = "                    when (page) {\n                        \"home\" -> HomePage(items, onOpenLibrary = { page = \"library\" })"
+          if old_call not in s: raise SystemExit("Page renderer anchor missing")
+          s = s.replace(old_call, "                    when (visiblePage) {\n                        \"home\" -> HomePage(items, onOpenLibrary = { page = \"library\" })", 1)
+          old_scaffold = "fun AppScaffold(page: String, onPage: (String) -> Unit, onProfile: () -> Unit, content: @Composable () -> Unit) {\n    Column(Modifier.fillMaxSize()) {"
+          new_scaffold = "fun AppScaffold(page: String, onPage: (String) -> Unit, onProfile: () -> Unit, content: @Composable (String) -> Unit) {\n    Column(Modifier.fillMaxSize()) {"
+          if old_scaffold not in s: raise SystemExit("AppScaffold signature anchor missing")
           s = s.replace(old_scaffold, new_scaffold, 1)
-          old_content = '''        Box(Modifier.weight(1f)) { content() }
-        NavigationBar(containerColor = Color(0xFF0B111D), contentColor = Ice) {
-            listOf("home" to "الرئيسية", "library" to "المكتبة", "stats" to "الإحصائيات", "settings" to "الإعدادات")
-                .forEach { (key, label) ->
-                    NavigationBarItem(
-                        selected = page == key,
-                        onClick = { onPage(key) },
-                        icon = {
-                            Icon(
-                                when (key) {
-                                    "home" -> Icons.Default.Home
-                                    "library" -> Icons.Default.CollectionsBookmark
-                                    "stats" -> Icons.Default.BarChart
-                                    else -> Icons.Default.Settings
-                                }, contentDescription = tx(label)
-                            )
-                        },
-                        label = { Text(label, fontSize = 10.sp) }
-                    )
-                }
-        }'''
-          new_content = '''        AnimatedContent(
-            targetState = page,
-            modifier = Modifier.weight(1f),
-            transitionSpec = {
-                (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 24 }) togetherWith
-                    (fadeOut(tween(130)) + slideOutVertically(tween(160)) { -it / 28 })
-            },
-            label = "animetric-page-transition"
-        ) { targetPage ->
-            Box(Modifier.fillMaxSize()) { content(targetPage) }
-        }
-        NavigationBar(containerColor = Color(0xFF0B111D), contentColor = Ice) {
-            listOf("home" to "الرئيسية", "library" to "المكتبة", "stats" to "الإحصائيات", "settings" to "الإعدادات")
-                .forEach { (key, label) ->
-                    val selected = page == key
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 1f,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "animetric-nav-icon-scale"
-                    )
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { if (!selected) onPage(key) },
-                        icon = {
-                            Icon(
-                                when (key) {
-                                    "home" -> Icons.Default.Home
-                                    "library" -> Icons.Default.CollectionsBookmark
-                                    "stats" -> Icons.Default.BarChart
-                                    else -> Icons.Default.Settings
-                                },
-                                contentDescription = tx(label),
-                                modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }
-                            )
-                        },
-                        label = { Text(label, fontSize = 10.sp) },
-                        alwaysShowLabel = true,
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Ice,
-                            selectedTextColor = Ice,
-                            unselectedIconColor = Muted,
-                            unselectedTextColor = Muted,
-                            indicatorColor = Color(0xFF1D3553)
-                        )
-                    )
-                }
-        }'''
-          if old_content not in s:
-              raise SystemExit("Navigation bar anchor missing")
+          old_content = "        Box(Modifier.weight(1f)) { content() }\n        NavigationBar(containerColor = Color(0xFF0B111D), contentColor = Ice) {\n            listOf(\"home\" to \"الرئيسية\", \"library\" to \"المكتبة\", \"stats\" to \"الإحصائيات\", \"settings\" to \"الإعدادات\")\n                .forEach { (key, label) ->\n                    NavigationBarItem(\n                        selected = page == key,\n                        onClick = { onPage(key) },\n                        icon = {\n                            Icon(\n                                when (key) {\n                                    \"home\" -> Icons.Default.Home\n                                    \"library\" -> Icons.Default.CollectionsBookmark\n                                    \"stats\" -> Icons.Default.BarChart\n                                    else -> Icons.Default.Settings\n                                }, contentDescription = tx(label)\n                            )\n                        },\n                        label = { Text(label, fontSize = 10.sp) }\n                    )\n                }\n        }"
+          new_content = "        AnimatedContent(\n            targetState = page,\n            modifier = Modifier.weight(1f),\n            transitionSpec = {\n                (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 24 }) togetherWith\n                    (fadeOut(tween(130)) + slideOutVertically(tween(160)) { -it / 28 })\n            },\n            label = \"animetric-page-transition\"\n        ) { targetPage ->\n            Box(Modifier.fillMaxSize()) { content(targetPage) }\n        }\n        NavigationBar(containerColor = Color(0xFF0B111D), contentColor = Ice) {\n            listOf(\"home\" to \"الرئيسية\", \"library\" to \"المكتبة\", \"stats\" to \"الإحصائيات\", \"settings\" to \"الإعدادات\")\n                .forEach { (key, label) ->\n                    val selected = page == key\n                    val iconScale by animateFloatAsState(\n                        targetValue = if (selected) 1.08f else 1f,\n                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),\n                        label = \"animetric-nav-icon-scale\"\n                    )\n                    NavigationBarItem(\n                        selected = selected,\n                        onClick = { if (!selected) onPage(key) },\n                        icon = {\n                            Icon(\n                                when (key) {\n                                    \"home\" -> Icons.Default.Home\n                                    \"library\" -> Icons.Default.CollectionsBookmark\n                                    \"stats\" -> Icons.Default.BarChart\n                                    else -> Icons.Default.Settings\n                                },\n                                contentDescription = tx(label),\n                                modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }\n                            )\n                        },\n                        label = { Text(label, fontSize = 10.sp) },\n                        alwaysShowLabel = true,\n                        colors = NavigationBarItemDefaults.colors(\n                            selectedIconColor = Ice,\n                            selectedTextColor = Ice,\n                            unselectedIconColor = Muted,\n                            unselectedTextColor = Muted,\n                            indicatorColor = Color(0xFF1D3553)\n                        )\n                    )\n                }\n        }"
+          if old_content not in s: raise SystemExit("Navigation bar anchor missing")
           s = s.replace(old_content, new_content, 1)
           p.write_text(s)
-
           gradle = Path("app/build.gradle.kts")
           g = gradle.read_text()
-          animation_dep = '    implementation("androidx.compose.animation:animation")'
+          animation_dep = "    implementation(\"androidx.compose.animation:animation\")"
           if animation_dep not in g:
-              marker = '    implementation("androidx.compose.ui:ui")'
-              if marker not in g:
-                  raise SystemExit("Compose UI dependency anchor missing")
-              g = g.replace(marker, marker + "\n" + animation_dep, 1)
-              gradle.write_text(g)
+              marker = "    implementation(\"androidx.compose.ui:ui\")"
+              if marker not in g: raise SystemExit("Compose UI dependency anchor missing")
+              gradle.write_text(g.replace(marker, marker + "\n" + animation_dep, 1))
           PY
 
       - name: Package source snapshot for review
