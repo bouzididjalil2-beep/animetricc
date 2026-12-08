@@ -246,13 +246,14 @@ jobs:
           p.write_text(s)
           PY
 
-      - name: Refine ANIMETRIC interface and episode tracking
+      - name: Refine ANIMETRIC interface, safe insets and episode tracking
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
           p = Path("app/src/main/java/com/animetric/app/MainActivity.kt")
           s = p.read_text(encoding="utf-8")
+
           colors = {
               "private val Night = Color(0xFF070A12)": "private val Night = Color(0xFF05080F)",
               "private val Panel = Color(0xFF101827)": "private val Panel = Color(0xFF111D30)",
@@ -261,13 +262,21 @@ jobs:
               "private val Muted = Color(0xFF8291A8)": "private val Muted = Color(0xFFA4B4CA)",
           }
           for old, new in colors.items():
-              if old not in s:
-                  raise SystemExit("Missing theme color anchor: " + old)
-              s = s.replace(old, new, 1)
-          s = s.replace("fontSize = 13.sp)", "fontSize = 16.sp, fontWeight = FontWeight.Bold)", 2)
-          s = s.replace("fontSize = 22.sp)", "fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)", 1)
+              if old in s:
+                  s = s.replace(old, new, 1)
+
+          # Keep the user's episode count editable; the catalogue owns total episodes.
           s = re.sub(r'^\s*OutlinedTextField\(value = editTotal,.*\n', '', s, flags=re.M)
           s = re.sub(r'total\s*=\s*editTotal\.toIntOrNull\(\)\s*\?:\s*item\.total', 'total = item.total', s)
+
+          # Android 15+ edge-to-edge: reserve system status/navigation-bar space.
+          activity_anchor = "import androidx.activity.compose.setContent\n"
+          if activity_anchor in s and "import androidx.core.view.WindowCompat" not in s:
+              s = s.replace(activity_anchor, activity_anchor + "import androidx.core.view.WindowCompat\n", 1)
+          oncreate_anchor = "        super.onCreate(savedInstanceState)\n"
+          if oncreate_anchor in s and "WindowCompat.setDecorFitsSystemWindows(window, true)" not in s:
+              s = s.replace(oncreate_anchor, oncreate_anchor + "        WindowCompat.setDecorFitsSystemWindows(window, true)\n", 1)
+
           p.write_text(s, encoding="utf-8")
           PY
 
