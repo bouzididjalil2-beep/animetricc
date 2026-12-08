@@ -66,6 +66,8 @@ jobs:
               "import androidx.compose.animation.core.spring",
               "import androidx.compose.animation.core.Spring",
               "import androidx.compose.animation.core.tween",
+              "import androidx.compose.foundation.gestures.detectHorizontalDragGestures",
+              "import androidx.compose.ui.input.pointer.pointerInput",
               "import androidx.compose.ui.graphics.graphicsLayer",
           ]
           anchor = "import androidx.activity.compose.setContent\n"
@@ -87,7 +89,24 @@ jobs:
           if old_scaffold not in s: raise SystemExit("AppScaffold signature anchor missing")
           s = s.replace(old_scaffold, new_scaffold, 1)
           old_content = "        Box(Modifier.weight(1f)) { content() }\n        NavigationBar(containerColor = Color(0xFF0B111D), contentColor = Ice) {\n            listOf(\"home\" to \"الرئيسية\", \"library\" to \"المكتبة\", \"stats\" to \"الإحصائيات\", \"settings\" to \"الإعدادات\")\n                .forEach { (key, label) ->\n                    NavigationBarItem(\n                        selected = page == key,\n                        onClick = { onPage(key) },\n                        icon = {\n                            Icon(\n                                when (key) {\n                                    \"home\" -> Icons.Default.Home\n                                    \"library\" -> Icons.Default.CollectionsBookmark\n                                    \"stats\" -> Icons.Default.BarChart\n                                    else -> Icons.Default.Settings\n                                }, contentDescription = tx(label)\n                            )\n                        },\n                        label = { Text(label, fontSize = 10.sp) }\n                    )\n                }\n        }"
-          new_content = "        AnimatedContent(\n            targetState = page,\n            modifier = Modifier.weight(1f),\n            transitionSpec = {\n                (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 24 }) togetherWith\n                    (fadeOut(tween(130)) + slideOutVertically(tween(160)) { -it / 28 })\n            },\n            label = \"animetric-page-transition\"\n        ) { targetPage ->\n            Box(Modifier.fillMaxSize()) { content(targetPage) }\n        }\n        NavigationBar(containerColor = Color(0xFF0B111D), contentColor = Ice) {\n            listOf(\"home\" to \"الرئيسية\", \"library\" to \"المكتبة\", \"stats\" to \"الإحصائيات\", \"settings\" to \"الإعدادات\")\n                .forEach { (key, label) ->\n                    val selected = page == key\n                    val iconScale by animateFloatAsState(\n                        targetValue = if (selected) 1.08f else 1f,\n                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),\n                        label = \"animetric-nav-icon-scale\"\n                    )\n                    NavigationBarItem(\n                        selected = selected,\n                        onClick = { if (!selected) onPage(key) },\n                        icon = {\n                            Icon(\n                                when (key) {\n                                    \"home\" -> Icons.Default.Home\n                                    \"library\" -> Icons.Default.CollectionsBookmark\n                                    \"stats\" -> Icons.Default.BarChart\n                                    else -> Icons.Default.Settings\n                                },\n                                contentDescription = tx(label),\n                                modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }\n                            )\n                        },\n                        label = { Text(label, fontSize = 10.sp) },\n                        alwaysShowLabel = true,\n                        colors = NavigationBarItemDefaults.colors(\n                            selectedIconColor = Ice,\n                            selectedTextColor = Ice,\n                            unselectedIconColor = Muted,\n                            unselectedTextColor = Muted,\n                            indicatorColor = Color(0xFF1D3553)\n                        )\n                    )\n                }\n        }"
+          new_content = "        AnimatedContent(\n            targetState = page,\n            modifier = Modifier.weight(1f),\n            transitionSpec = {\n                (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 24 }) togetherWith\n                    (fadeOut(tween(130)) + slideOutVertically(tween(160)) { -it / 28 })\n            },\n            label = \"animetric-page-transition\"\n        ) { targetPage ->\n            Box(
+                Modifier.fillMaxSize().pointerInput(page) {
+                    var dragDistance = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, amount ->
+                            dragDistance += amount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            val pages = listOf("home", "library", "stats", "settings")
+                            val current = pages.indexOf(page)
+                            if (dragDistance < -85f && current in 0 until pages.lastIndex) onPage(pages[current + 1])
+                            else if (dragDistance > 85f && current > 0) onPage(pages[current - 1])
+                            dragDistance = 0f
+                        }
+                    )
+                }
+            ) { content(targetPage) }\n        }\n        NavigationBar(containerColor = Color(0xFF0B111D), contentColor = Ice) {\n            listOf(\"home\" to \"الرئيسية\", \"library\" to \"المكتبة\", \"stats\" to \"الإحصائيات\", \"settings\" to \"الإعدادات\")\n                .forEach { (key, label) ->\n                    val selected = page == key\n                    val iconScale by animateFloatAsState(\n                        targetValue = if (selected) 1.08f else 1f,\n                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),\n                        label = \"animetric-nav-icon-scale\"\n                    )\n                    NavigationBarItem(\n                        selected = selected,\n                        onClick = { if (key == "add") onPage("library") else if (!selected) onPage(key) },\n                        icon = {\n                            Icon(\n                                when (key) {\n                                    \"home\" -> Icons.Default.Home\n                                    \"library\" -> Icons.Default.CollectionsBookmark\n                                    \"stats\" -> Icons.Default.BarChart\n                                    else -> Icons.Default.Settings\n                                },\n                                contentDescription = tx(label),\n                                modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }\n                            )\n                        },\n                        label = { Text(label, fontSize = 10.sp) },\n                        alwaysShowLabel = true,\n                        colors = NavigationBarItemDefaults.colors(\n                            selectedIconColor = Ice,\n                            selectedTextColor = Ice,\n                            unselectedIconColor = Muted,\n                            unselectedTextColor = Muted,\n                            indicatorColor = Color(0xFF1D3553)\n                        )\n                    )\n                }\n        }"
           if old_content not in s: raise SystemExit("Navigation bar anchor missing")
           s = s.replace(old_content, new_content, 1)
           p.write_text(s)
@@ -178,6 +197,31 @@ jobs:
               raise SystemExit("Catalog source label was not found.")
           s = s.replace(old, new, 1)
           p.write_text(s)
+          PY
+
+      - name: Refine ANIMETRIC interface and episode tracking
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/src/main/java/com/animetric/app/MainActivity.kt")
+          s = p.read_text(encoding="utf-8")
+          colors = {
+              "private val Night = Color(0xFF070A12)": "private val Night = Color(0xFF05080F)",
+              "private val Panel = Color(0xFF101827)": "private val Panel = Color(0xFF111D30)",
+              "private val Blue = Color(0xFF315B91)": "private val Blue = Color(0xFF4C83C5)",
+              "private val Ice = Color(0xFFB9D5FA)": "private val Ice = Color(0xFFD0E4FF)",
+              "private val Muted = Color(0xFF8291A8)": "private val Muted = Color(0xFFA4B4CA)",
+          }
+          for old, new in colors.items():
+              if old not in s:
+                  raise SystemExit("Missing theme color anchor: " + old)
+              s = s.replace(old, new, 1)
+          s = s.replace("fontSize = 13.sp)", "fontSize = 16.sp, fontWeight = FontWeight.Bold)", 2)
+          s = s.replace("fontSize = 22.sp)", "fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)", 1)
+          s = re.sub(r'^\s*OutlinedTextField\(value = editTotal,.*\n', '', s, flags=re.M)
+          s = re.sub(r'total\s*=\s*editTotal\.toIntOrNull\(\)\s*\?:\s*item\.total', 'total = item.total', s)
+          p.write_text(s, encoding="utf-8")
           PY
 
       - name: Package source snapshot for review
