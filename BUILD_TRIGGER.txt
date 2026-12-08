@@ -1,3 +1,5 @@
 Trigger Android build after applying the verified archive-safe unit-test fixes.
 
 source-review=2026-12-08T23:22:09.069Z
+
+navigation-polish=1
