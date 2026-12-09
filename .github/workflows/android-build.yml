@@ -853,6 +853,7 @@ jobs:
               "Muted": "Color(0xFF91A2BA)",
               "Ink": "Color(0xFFF4F7FC)",
           }
+          s = s.replace("private var Ink by mutableStateOf(Color.White)", "private var Ink by mutableStateOf(Color(0xFFF4F7FC))")
           for name, value in palette.items():
               pattern = rf"(?m)^([ \t]*private var {name} by mutableStateOf\()Color\(0x[0-9A-Fa-f]+\)(\)\s*)$"
               s, count = re.subn(pattern, lambda m: m.group(1) + value + m.group(2), s, count=1)
