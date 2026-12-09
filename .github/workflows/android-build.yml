@@ -246,6 +246,118 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Show a browsable anime gallery with real covers and metadata
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/animetric/app/MainActivity.kt")
+          s = p.read_text(encoding="utf-8")
+
+          # Add airing/completion status and season count when a provider supplies it.
+          marker = '    val studios: List<String> = emptyList()\n)\n\nprivate fun hasValidatedInternet'
+          replacement = '    val studios: List<String> = emptyList(),\n    val status: String = "",\n    val seasonCount: Int = 0\n)\n\nprivate fun hasValidatedInternet'
+          if marker in s:
+              s = s.replace(marker, replacement, 1)
+
+          # Fetch a default set of popular anime when opening the library, without requiring a search.
+          if "private suspend fun fetchFeaturedAnime()" not in s:
+              anchor_fn = "private suspend fun searchAnimeCatalog(query: String): List<CatalogAnime>"
+              fn = '''private suspend fun fetchFeaturedAnime(): List<CatalogAnime> = withContext(Dispatchers.IO) {
+              val connection = URL("https://api.jikan.moe/v4/top/anime?limit=30")
+                  .openConnection() as java.net.HttpURLConnection
+              try {
+                  connection.connectTimeout = 9000
+                  connection.readTimeout = 9000
+                  connection.setRequestProperty("Accept", "application/json")
+                  connection.setRequestProperty("User-Agent", "ANIMETRIC-Android/1.0")
+                  if (connection.responseCode !in 200..299) throw java.io.IOException("Featured anime request failed")
+                  val data = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).optJSONArray("data") ?: JSONArray()
+                  (0 until data.length()).mapNotNull { i ->
+                      val item = data.optJSONObject(i) ?: return@mapNotNull null
+                      val id = item.optInt("mal_id", 0)
+                      val title = item.optString("title_english").takeIf { it.isNotBlank() && it != "null" }
+                          ?: item.optString("title").takeIf { it.isNotBlank() && it != "null" }
+                          ?: return@mapNotNull null
+                      val jpg = item.optJSONObject("images")?.optJSONObject("jpg")
+                      val image = jpg?.optString("large_image_url")?.takeIf { !it.isNullOrBlank() && it != "null" }
+                          ?: jpg?.optString("image_url")?.takeIf { !it.isNullOrBlank() && it != "null" }.orEmpty()
+                      CatalogAnime(
+                          title = title,
+                          japaneseTitle = item.optString("title_japanese", ""),
+                          episodes = item.optInt("episodes", 0),
+                          imageUrl = image,
+                          malId = id,
+                          year = item.optInt("year", 0),
+                          format = item.optString("type", ""),
+                          status = item.optString("status", "")
+                      )
+                  }
+              } finally { connection.disconnect() }
+          }
+
+          '''
+              if anchor_fn not in s: raise SystemExit("Search catalog function anchor missing")
+              s = s.replace(anchor_fn, fn + anchor_fn, 1)
+
+          # Track whether the default shelf has been loaded for this app session.
+          state_anchor = '    var catalogRetry by remember { mutableIntStateOf(0) }\n'
+          if state_anchor not in s: raise SystemExit("Catalog retry state anchor missing")
+          if 'var featuredLoaded by remember' not in s:
+              s = s.replace(state_anchor, state_anchor + '    var featuredLoaded by remember { mutableStateOf(false) }\n', 1)
+
+          # Keep search behavior, but load a browsable default gallery on opening the library.
+          effect_anchor = '    LaunchedEffect(query, catalogRetry) {'
+          featured_effect = '''    LaunchedEffect(page, query) {
+              if (page == "library" && query.isBlank() && !featuredLoaded) {
+                  catalogLoading = true
+                  try {
+                      val featured = withContext(Dispatchers.IO) { fetchFeaturedAnime() }
+                      catalogResults = featured
+                      catalogError = if (featured.isEmpty()) "تعذّر تحميل أغلفة المكتبة. تحقق من الإنترنت وأعد المحاولة." else ""
+                      featuredLoaded = featured.isNotEmpty()
+                  } catch (_: Exception) {
+                      catalogError = "تعذّر تحميل المكتبة الآن. أعد المحاولة عند توفر الإنترنت."
+                  } finally {
+                      catalogLoading = false
+                  }
+              }
+          }
+
+          '''
+          if effect_anchor not in s: raise SystemExit("Catalog search effect anchor missing")
+          if "LaunchedEffect(page, query)" not in s:
+              s = s.replace(effect_anchor, featured_effect + effect_anchor, 1)
+
+          # Reset the featured shelf after the user clears a query so the gallery remains visible.
+          clear_anchor = '            value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(),'
+          if clear_anchor in s and 'trailingIcon = { if (query.isNotEmpty())' not in s:
+              s = s.replace(clear_anchor, clear_anchor + '''
+                      trailingIcon = {
+                          if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) {
+                              Icon(Icons.Default.Close, contentDescription = "مسح البحث", tint = Muted)
+                          }
+                      },''', 1)
+
+          # Display the gallery even before the user types. Search results retain the same visual cards.
+          s = s.replace('            if (query.trim().length >= 2) {\n                item {\n                    Spacer(Modifier.height(8.dp))\n                    Text("نتائج البحث في مكتبة الأنمي"',
+                        '            if (query.trim().isNotEmpty() || catalogResults.isNotEmpty()) {\n                item {\n                    Spacer(Modifier.height(8.dp))\n                    Text(if (query.trim().isNotEmpty()) "نتائج البحث في مكتبة الأنمي" else "اكتشف الأنميات",')
+          # Make catalogue cover cards visually prominent and list status/episode/season information.
+          s = s.replace('modifier = Modifier.size(width = 52.dp, height = 70.dp).clip(RoundedCornerShape(7.dp))',
+                        'modifier = Modifier.size(width = 88.dp, height = 124.dp).clip(RoundedCornerShape(9.dp))')
+          s = s.replace('modifier = Modifier.size(width = 52.dp, height = 70.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF1A2638))',
+                        'modifier = Modifier.size(width = 88.dp, height = 124.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF1A2638))')
+          old = '                                if (anime.japaneseTitle.isNotBlank()) Text(anime.japaneseTitle, color = Muted, fontSize = 10.sp, maxLines = 1)\n                                val details = buildList {'
+          new = '''                                if (anime.japaneseTitle.isNotBlank()) Text(anime.japaneseTitle, color = Muted, fontSize = 10.sp, maxLines = 1)
+                                          Text(if (anime.episodes > 0) "${anime.episodes} حلقة" else "عدد الحلقات غير معلن", color = Ice, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                          Text(if (anime.status.isNotBlank()) anime.status else "حالة العرض غير محددة", color = Muted, fontSize = 11.sp)
+                                          Text(if (anime.seasonCount > 0) "${anime.seasonCount} مواسم" else "عدد المواسم غير محدد", color = Muted, fontSize = 11.sp)
+                                val details = buildList {'''
+          if old in s: s = s.replace(old, new, 1)
+
+          # Do not show rating/genre clutter in the compact browse cards.
+          p.write_text(s, encoding="utf-8")
+          PY
+
       - name: Refine ANIMETRIC interface, safe insets and episode tracking
         run: |
           python3 - <<'PY'
