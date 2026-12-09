@@ -1,4 +1,4 @@
-name: ANIMETRIC Android build
+name: ANIMETRIC Android build # UI repair verification
 
 on:
   workflow_dispatch:
