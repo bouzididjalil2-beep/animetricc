@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 360
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -245,6 +245,11 @@ jobs:
           s = s.replace(old, new, 1)
           p.write_text(s)
           PY
+
+      - name: Package verified offline anime covers
+        run: |
+          python3 -m pip install --disable-pip-version-check pillow
+          python3 tools/package_anime_covers.py
 
       - name: Show a browsable anime gallery with real covers and metadata
         run: |
