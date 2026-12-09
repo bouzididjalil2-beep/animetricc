@@ -390,6 +390,28 @@ jobs:
           s = s.replace(old, new, 1)
           p.write_text(s, encoding="utf-8")
           PY
+
+      - name: Add local browse method for the curated anime shelf
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/animetric/app/OfflineAnimeCatalog.kt")
+          s = p.read_text(encoding="utf-8")
+          anchor = '    @Volatile private var cachedEntries: List<Entry>? = null\n'
+          addition = '''
+          
+              fun browse(context: Context, limit: Int = 80): List<CatalogAnime> {
+                  val entries = cachedEntries ?: synchronized(this) {
+                      cachedEntries ?: load(context).also { cachedEntries = it }
+                  }
+                  return entries.take(limit.coerceIn(1, 1000)).map { it.anime }
+              }
+          '''
+          if anchor not in s: raise SystemExit("Browse insertion anchor missing")
+          if "fun browse(context: Context" not in s:
+              s = s.replace(anchor, anchor + addition, 1)
+          p.write_text(s, encoding="utf-8")
+          PY
       - name: Refine ANIMETRIC interface, safe insets and episode tracking
         run: |
           python3 - <<'PY'
