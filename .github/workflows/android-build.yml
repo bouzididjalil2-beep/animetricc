@@ -1,4 +1,4 @@
-name: ANIMETRIC Android build # UI repair verification
+name: ANIMETRIC Android build # verify corrected navigation layout
 
 on:
   workflow_dispatch:
