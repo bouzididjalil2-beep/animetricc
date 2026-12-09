@@ -359,7 +359,7 @@ jobs:
           PY
 
 
-      - name: Build a curated 1000-title offline anime library
+      - name: Build a broad searchable offline anime library
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -370,12 +370,15 @@ jobs:
           if old not in s: raise SystemExit("Offline catalogue metadata anchor missing")
           s = s.replace(old, new, 1)
           old = '        return result\n    }'
-          new = """        // Curate 1,000 titles with real cover URLs, ordered by provider score.
-                // Both the initial shelf and search use this same bounded catalogue.
+          new = """        // Keep the full searchable anime index; the initial shelf remains limited to 80.
+                // Exclude music videos, commercials, promos, and unknown media types.
+                val allowedFormats = setOf("TV", "MOVIE", "OVA", "ONA", "SPECIAL", "TV_SPECIAL", "TV_SHORT")
                 return result.asSequence()
                     .filter { it.anime.imageUrl.isNotBlank() }
+                    .filter { it.anime.title.isNotBlank() }
+                    .filter { it.anime.format.uppercase(Locale.ROOT).replace(" ", "_") in allowedFormats }
+                    .distinctBy { if (it.anime.malId > 0) "mal:${it.anime.malId}" else it.anime.title.lowercase(Locale.ROOT) }
                     .sortedByDescending { it.anime.score }
-                    .take(1000)
                     .toList()
             }"""
           if old not in s: raise SystemExit("Offline catalogue return anchor missing")
