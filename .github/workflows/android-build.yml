@@ -1,4 +1,4 @@
-name: ANIMETRIC Android build # verify corrected navigation layout
+name: ANIMETRIC Android build # verify UI palette and safe insets
 
 on:
   workflow_dispatch:
