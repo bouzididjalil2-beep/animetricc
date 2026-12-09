@@ -799,6 +799,70 @@ jobs:
           p.write_text(s, encoding="utf-8")
           PY
 
+      - name: Fix screen sizing, system insets, navigation lag and premium palette
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/src/main/java/com/animetric/app/MainActivity.kt")
+          s = p.read_text(encoding="utf-8")
+
+          # Respect the Android status and navigation bars on every screen.
+          anchor = "import androidx.activity.compose.setContent\\n"
+          if anchor not in s:
+              raise SystemExit("Compose activity import anchor missing")
+          for imp in (
+              "import androidx.compose.foundation.layout.statusBarsPadding",
+              "import androidx.compose.foundation.layout.navigationBarsPadding",
+          ):
+              if imp not in s:
+                  s = s.replace(anchor, anchor + imp + "\\n", 1)
+                  anchor = imp + "\\n"
+
+          scaffold = s.find("fun AppScaffold(")
+          if scaffold < 0:
+              raise SystemExit("AppScaffold was not found")
+          root = s.find("Column(Modifier.fillMaxSize()) {", scaffold)
+          if root < 0:
+              raise SystemExit("AppScaffold root sizing anchor missing")
+          s = s[:root] + s[root:].replace(
+              "Column(Modifier.fillMaxSize()) {",
+              "Column(Modifier.fillMaxSize().statusBarsPadding()) {", 1
+          )
+
+          # Avoid animating/recomposing the entire 1000-poster grid during tab changes.
+          anim = s.find("          AnimatedContent(", scaffold)
+          nav = s.find("          NavigationBar(containerColor", anim)
+          if anim >= 0 and nav > anim:
+              s = s[:anim] + "          Box(Modifier.weight(1f)) { content(page) }\\n" + s[nav:]
+          elif "Box(Modifier.weight(1f)) { content(page) }" not in s[scaffold:]:
+              raise SystemExit("Navigation content container could not be identified")
+
+          s = s.replace(
+              "NavigationBar(containerColor = Color(0xFF0B111D), contentColor = Ice) {",
+              "NavigationBar(modifier = Modifier.navigationBarsPadding(), containerColor = Color(0xFF0B111D), contentColor = Ice) {",
+              1
+          )
+
+          # A restrained midnight-blue palette with clearer text contrast.
+          palette = {
+              "Night": "Color(0xFF070B14)",
+              "Panel": "Color(0xFF111C2D)",
+              "Blue": "Color(0xFF315F9B)",
+              "Ice": "Color(0xFFC5DCFF)",
+              "Muted": "Color(0xFF91A2BA)",
+              "Ink": "Color(0xFFF4F7FC)",
+          }
+          for name, value in palette.items():
+              pattern = rf"(?m)^([ \\t]*private var {name} by mutableStateOf\\()Color\\(0x[0-9A-Fa-f]+\\)(\\)\\s*)$"
+              s, count = re.subn(pattern, lambda m: m.group(1) + value + m.group(2), s, count=1)
+              if count != 1:
+                  raise SystemExit(f"Could not update {name} palette value")
+
+          p.write_text(s, encoding="utf-8")
+          print("Applied status-bar padding, bottom navigation insets, lighter tab rendering and midnight palette.")
+          PY
+
       - name: Package source snapshot for review
         run: |
           zip -qr /tmp/ANIMETRIC-source-review.zip app/src app/build.gradle.kts settings.gradle.kts build.gradle.kts gradle.properties 2>/dev/null || true
