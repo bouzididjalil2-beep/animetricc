@@ -831,8 +831,8 @@ jobs:
           )
 
           # Avoid animating/recomposing the entire 1000-poster grid during tab changes.
-          anim = s.find("          AnimatedContent(", scaffold)
-          nav = s.find("          NavigationBar(containerColor", anim)
+          anim = s.find("AnimatedContent(", scaffold)
+          nav = s.find("NavigationBar(", anim)
           if anim >= 0 and nav > anim:
               s = s[:anim] + "          Box(Modifier.weight(1f)) { content(page) }\n" + s[nav:]
           elif "Box(Modifier.weight(1f)) { content(page) }" not in s[scaffold:]:
