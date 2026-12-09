@@ -23,7 +23,10 @@ ALLOWED_TYPES = {"TV", "MOVIE", "OVA", "ONA", "SPECIAL", "TV_SPECIAL", "TV_SHORT
 ALLOWED_HOSTS = {"cdn.myanimelist.net", "media.kitsu.app", "s4.anilist.co"}
 
 rows = json.loads(INDEX.read_text(encoding="utf-8"))
-records = []
+# Match the exact initial 1,000-title shelf order used by OfflineAnimeCatalog:
+# valid TV/movie/OVA/ONA/special entries, highest catalogue score first.
+candidates = []
+seen = set()
 for item in rows:
     try:
         mal_id = int(item.get("id") or 0)
@@ -31,10 +34,14 @@ for item in rows:
         url = str(item.get("image") or "").strip()
         kind = str(item.get("type") or "").upper().replace(" ", "_")
         host = urllib.parse.urlparse(url).hostname or ""
-        if mal_id > 0 and title and kind in ALLOWED_TYPES and host in ALLOWED_HOSTS:
-            records.append((mal_id, url))
+        score = float(item.get("score") or 0)
+        if mal_id > 0 and title and url and kind in ALLOWED_TYPES and host in ALLOWED_HOSTS and mal_id not in seen:
+            seen.add(mal_id)
+            candidates.append((score, mal_id, url))
     except Exception:
         continue
+candidates.sort(key=lambda x: x[0], reverse=True)
+records = [(mal_id, url) for _, mal_id, url in candidates[:1000]]
 
 def fetch_cover(record):
     mal_id, url = record
@@ -69,7 +76,7 @@ def fetch_cover(record):
             time.sleep(0.4 * (attempt + 1))
     return mal_id, False, "failed"
 
-print(f"Preparing {len(records)} verified catalogue covers from approved image hosts.", flush=True)
+print(f"Preparing the top {len(records)} verified catalogue covers from approved image hosts.", flush=True)
 ok = 0
 failed = []
 with concurrent.futures.ThreadPoolExecutor(max_workers=18) as pool:
@@ -94,5 +101,5 @@ ids = sorted(int(p.stem) for p in OUT.glob("*.webp") if p.stat().st_size > 500)
     encoding="utf-8"
 )
 print(f"OFFLINE_COVER_RESULT total={len(records)} packaged={len(ids)} failed={len(failed)}", flush=True)
-if len(ids) < max(100, int(len(records) * 0.80)):
+if len(ids) < max(900, int(len(records) * 0.90)):
     print("WARNING: fewer than 80% of catalogue covers were packaged.", flush=True)
