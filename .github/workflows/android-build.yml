@@ -412,6 +412,115 @@ jobs:
               s = s.replace(anchor, anchor + addition, 1)
           p.write_text(s, encoding="utf-8")
           PY
+
+      - name: Fix library gallery and add light theme with Edward header portrait
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/animetric/app/OfflineAnimeCatalog.kt")
+          s = p.read_text(encoding="utf-8")
+          anchor = '    @Volatile private var cachedEntries: List<Entry>? = null\n'
+          addition = '''
+          
+              fun browse(context: Context, limit: Int = 80): List<CatalogAnime> {
+                  val entries = cachedEntries ?: synchronized(this) {
+                      cachedEntries ?: load(context).also { cachedEntries = it }
+                  }
+                  return entries.take(limit.coerceIn(1, 1000)).map { it.anime }
+              }
+          '''
+          if "fun browse(context: Context" not in s:
+              if anchor not in s: raise SystemExit("Offline catalog browse insertion point missing")
+              s = s.replace(anchor, anchor + addition, 1)
+          p.write_text(s, encoding="utf-8")
+
+          p = Path("app/src/main/java/com/animetric/app/MainActivity.kt")
+          s = p.read_text(encoding="utf-8")
+          old = 'Text(if (query.trim().isNotEmpty()) "نتائج البحث في مكتبة الأنمي" else "اكتشف الأنميات"), color = Ice'
+          new = 'Text(if (query.trim().isNotEmpty()) "نتائج البحث في مكتبة الأنمي" else "اكتشف الأنميات", color = Ice'
+          if old not in s: raise SystemExit("Library heading syntax repair point missing")
+          s = s.replace(old, new, 1)
+
+          # Make the palette reactive so the light theme updates every screen immediately.
+          palette = {
+              'private val Night = Color(0xFF05080F)': 'private var Night by mutableStateOf(Color(0xFF05080F))',
+              'private val Panel = Color(0xFF111D30)': 'private var Panel by mutableStateOf(Color(0xFF111D30))',
+              'private val Blue = Color(0xFF4C83C5)': 'private var Blue by mutableStateOf(Color(0xFF4C83C5))',
+              'private val Ice = Color(0xFFD0E4FF)': 'private var Ice by mutableStateOf(Color(0xFFD0E4FF))',
+              'private val Muted = Color(0xFFA4B4CA)': 'private var Muted by mutableStateOf(Color(0xFFA4B4CA))',
+          }
+          for old, new in palette.items():
+              if old in s: s = s.replace(old, new, 1)
+          if 'private var Ink by mutableStateOf' not in s:
+              s = s.replace('private var Muted by mutableStateOf(Color(0xFFA4B4CA))',
+                            'private var Muted by mutableStateOf(Color(0xFFA4B4CA))\nprivate var Ink by mutableStateOf(Color.White)', 1)
+          s = s.replace('Color.White', 'Ink')
+          # Restore the actual white default in the palette declaration after global replacement.
+          s = s.replace('private var Ink by mutableStateOf(Ink)', 'private var Ink by mutableStateOf(Color.White)', 1)
+
+          state_anchor = '    var language by remember { mutableStateOf(AppLanguage.normalize(store.language())) }\n'
+          state_add = '''    var lightTheme by remember {
+              mutableStateOf(context.getSharedPreferences("animetric_ui", Context.MODE_PRIVATE).getBoolean("light_theme", false))
+          }
+          SideEffect {
+              Night = if (lightTheme) Color(0xFFF3F7FF) else Color(0xFF05080F)
+              Panel = if (lightTheme) Color(0xFFFFFFFF) else Color(0xFF111D30)
+              Blue = if (lightTheme) Color(0xFF2865AD) else Color(0xFF4C83C5)
+              Ice = if (lightTheme) Color(0xFF174E8A) else Color(0xFFD0E4FF)
+              Muted = if (lightTheme) Color(0xFF62748D) else Color(0xFFA4B4CA)
+              Ink = if (lightTheme) Color(0xFF14243A) else Color.White
+          }
+          '''
+          if state_anchor not in s: raise SystemExit("Theme state insertion point missing")
+          if "var lightTheme by remember" not in s:
+              s = s.replace(state_anchor, state_anchor + state_add, 1)
+
+          call_old = '                            onLanguageChange = { language = it; store.setLanguage(it) }\n'
+          call_new = '''                            onLanguageChange = { language = it; store.setLanguage(it) },
+                                      lightTheme = lightTheme,
+                                      onThemeChange = {
+                                          lightTheme = it
+                                          context.getSharedPreferences("animetric_ui", Context.MODE_PRIVATE).edit().putBoolean("light_theme", it).apply()
+                                      }
+          '''
+          if call_old not in s: raise SystemExit("SettingsPage call insertion point missing")
+          s = s.replace(call_old, call_new, 1)
+
+          sig_old = '    onLanguageChange: (String) -> Unit\n) {'
+          sig_new = '    onLanguageChange: (String) -> Unit,\n    lightTheme: Boolean,\n    onThemeChange: (Boolean) -> Unit\n) {'
+          if sig_old not in s: raise SystemExit("SettingsPage signature insertion point missing")
+          s = s.replace(sig_old, sig_new, 1)
+
+          settings_anchor = '        SettingsAction("معاينة شاشة الافتتاح", onIntro)\n'
+          settings_add = '''        SettingsAction("معاينة شاشة الافتتاح", onIntro)
+                  Spacer(Modifier.height(16.dp))
+                  Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(14.dp),
+                      verticalAlignment = Alignment.CenterVertically) {
+                      Column(Modifier.weight(1f)) {
+                          Text("المظهر الفاتح", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                          Text("أبيض وأزرق بدلاً من الأسود والأزرق", color = Muted, fontSize = 11.sp)
+                      }
+                      Switch(checked = lightTheme, onCheckedChange = onThemeChange)
+                  }
+          '''
+          if settings_anchor not in s: raise SystemExit("Theme switch insertion point missing")
+          s = s.replace(settings_anchor, settings_add, 1)
+
+          # Edward's official character portrait beside the ANIMETRIC wordmark.
+          old_header = '            Text("ANIMETRIC", color = Ink, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)\n'
+          new_header = '''            AsyncImage(
+                          model = "https://fullmetalalchemistusa.com/img/in/character/name_01.png",
+                          contentDescription = "Edward Elric",
+                          modifier = Modifier.size(34.dp).clip(CircleShape),
+                          contentScale = ContentScale.Crop
+                      )
+                      Spacer(Modifier.width(9.dp))
+                      Text("ANIMETRIC", color = Ink, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+          '''
+          if old_header not in s: raise SystemExit("Header wordmark insertion point missing")
+          s = s.replace(old_header, new_header, 1)
+          p.write_text(s, encoding="utf-8")
+          PY
       - name: Refine ANIMETRIC interface, safe insets and episode tracking
         run: |
           python3 - <<'PY'
