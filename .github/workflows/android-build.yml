@@ -348,9 +348,9 @@ jobs:
                         '            if (query.trim().isNotEmpty() || catalogResults.isNotEmpty()) {\n                item {\n                    Spacer(Modifier.height(8.dp))\n                    Text(if (query.trim().isNotEmpty()) "نتائج البحث في مكتبة الأنمي" else "اكتشف الأنميات")')
           # Make catalogue cover cards visually prominent and list status/episode/season information.
           s = s.replace('modifier = Modifier.size(width = 52.dp, height = 70.dp).clip(RoundedCornerShape(7.dp))',
-                        'modifier = Modifier.size(width = 88.dp, height = 124.dp).clip(RoundedCornerShape(9.dp))')
+                        'modifier = Modifier.size(width = 96.dp, height = 136.dp).clip(RoundedCornerShape(11.dp))')
           s = s.replace('modifier = Modifier.size(width = 52.dp, height = 70.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF1A2638))',
-                        'modifier = Modifier.size(width = 88.dp, height = 124.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF1A2638))')
+                        'modifier = Modifier.size(width = 96.dp, height = 136.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFF1A2638))')
           old = '                                if (anime.japaneseTitle.isNotBlank()) Text(anime.japaneseTitle, color = Muted, fontSize = 10.sp, maxLines = 1)\n                                val details = buildList {'
           new = '''                                if (anime.japaneseTitle.isNotBlank()) Text(anime.japaneseTitle, color = Muted, fontSize = 10.sp, maxLines = 1)
                                           Text(if (anime.episodes > 0) "${anime.episodes} حلقة" else "عدد الحلقات غير معلن", color = Ice, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -393,7 +393,7 @@ jobs:
           p = Path("app/src/main/java/com/animetric/app/MainActivity.kt")
           s = p.read_text(encoding="utf-8")
           old = 'val featured = withContext(Dispatchers.IO) { fetchFeaturedAnime() }'
-          new = 'val featured = withContext(Dispatchers.IO) { OfflineAnimeCatalog.browse(context, 80) }'
+          new = 'val featured = withContext(Dispatchers.IO) { OfflineAnimeCatalog.browse(context, 1000) }'
           if old not in s: raise SystemExit("Featured shelf loader anchor missing")
           s = s.replace(old, new, 1)
           p.write_text(s, encoding="utf-8")
@@ -408,7 +408,7 @@ jobs:
           anchor = '    @Volatile private var cachedEntries: List<Entry>? = null\n'
           addition = '''
           
-              fun browse(context: Context, limit: Int = 80): List<CatalogAnime> {
+              fun browse(context: Context, limit: Int = 1000): List<CatalogAnime> {
                   val entries = cachedEntries ?: synchronized(this) {
                       cachedEntries ?: load(context).also { cachedEntries = it }
                   }
