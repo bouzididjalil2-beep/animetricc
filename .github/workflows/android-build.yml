@@ -529,6 +529,41 @@ jobs:
           s = s.replace(old_header, new_header, 1)
           p.write_text(s, encoding="utf-8")
           PY
+      - name: Render bundled cover files in every anime library view
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/animetric/app/MainActivity.kt")
+          s = p.read_text(encoding="utf-8")
+          anchor = "    val languageForGenres = LocalAppLanguage.current\n"
+          if anchor not in s:
+              raise SystemExit("LibraryPage context anchor missing")
+          if "val coverContext = LocalContext.current" not in s:
+              s = s.replace(anchor, anchor + "    val coverContext = LocalContext.current\n", 1)
+          s = s.replace(
+              "AsyncImage(model = item.imageUrl, contentDescription = tx(\"غلاف ${item.title}\"),",
+              "AsyncImage(model = OfflineCoverCatalog.imageModel(coverContext, item.malId, item.imageUrl), contentDescription = tx(\"غلاف ${item.title}\"),",
+              1
+          )
+          s = s.replace(
+              "AsyncImage(model = anime.imageUrl, contentDescription = tx(\"غلاف ${anime.title}\"),",
+              "AsyncImage(model = OfflineCoverCatalog.imageModel(coverContext, anime.malId, anime.imageUrl), contentDescription = tx(\"غلاف ${anime.title}\"),",
+              1
+          )
+          anime_row = "fun AnimeRow(index: Int, item: AnimeItem, compact: Boolean) {\n"
+          if anime_row not in s:
+              raise SystemExit("AnimeRow context anchor missing")
+          s = s.replace(anime_row, anime_row + "    val coverContext = LocalContext.current\n", 1)
+          s = s.replace(
+              "AsyncImage(model = item.imageUrl, contentDescription = tx(\"غلاف ${item.title}\"),",
+              "AsyncImage(model = OfflineCoverCatalog.imageModel(coverContext, item.malId, item.imageUrl), contentDescription = tx(\"غلاف ${item.title}\"),",
+              1
+          )
+          if "OfflineCoverCatalog.imageModel(coverContext, item.malId, item.imageUrl)" not in s:
+              raise SystemExit("Offline cover rendering replacement failed")
+          p.write_text(s, encoding="utf-8")
+          PY
+
       - name: Repair reactive light and dark color palette
         run: |
           python3 - <<'PY'
