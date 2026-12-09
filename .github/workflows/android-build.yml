@@ -280,6 +280,58 @@ jobs:
           p.write_text(s, encoding="utf-8")
           PY
 
+      - name: Polish library typography and animated intro loading
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/animetric/app/MainActivity.kt")
+          s = p.read_text(encoding="utf-8")
+          changes = {
+              'Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)':
+              'Text(item.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)',
+              'Text("الحلقات: ${item.episodes}", color = Muted, fontSize = 11.sp)':
+              'Text("الحلقات المشاهدة", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)',
+              'Text("${item.episodes}", color = Ice)':
+              'Text("${item.episodes}", color = Ice, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)',
+              'Text(value, color = Ice, fontWeight = FontWeight.Bold, fontSize = 22.sp)':
+              'Text(value, color = Ice, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)',
+              'Text(label, color = Muted, fontSize = 10.sp)':
+              'Text(label, color = Muted, fontSize = 12.sp)',
+              'Text(anime.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)':
+              'Text(anime.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)',
+          }
+          for old, new in changes.items():
+              if old in s:
+                  s = s.replace(old, new)
+          old_intro = '    Box(Modifier.fillMaxSize().background(Night).clickable { onContinue() }) {'
+          new_intro = '''    var loadingProgress by remember { mutableFloatStateOf(0f) }
+          LaunchedEffect(Unit) {
+              for (step in 1..100) {
+                  loadingProgress = step / 100f
+                  delay(24)
+              }
+              delay(180)
+              onContinue()
+          }
+          Box(Modifier.fillMaxSize().background(Night)) {'''
+          if old_intro not in s:
+              raise SystemExit("Intro screen root anchor missing")
+          s = s.replace(old_intro, new_intro, 1)
+          old_hint = '            Text("اضغط في أي مكان للمتابعة", color = Color(0xFFD2DDED), fontSize = 10.sp)'
+          new_hint = '''            Text("جارٍ تجهيز عالمك...", color = Color(0xFFD2DDED), fontSize = 11.sp)
+                      Spacer(Modifier.height(12.dp))
+                      LinearProgressIndicator(
+                          progress = { loadingProgress },
+                          modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(8.dp)),
+                          color = Ice,
+                          trackColor = Color(0x665B7595)
+                      )'''
+          if old_hint not in s:
+              raise SystemExit("Intro loading hint anchor missing")
+          s = s.replace(old_hint, new_hint, 1)
+          p.write_text(s, encoding="utf-8")
+          PY
+
       - name: Package source snapshot for review
         run: |
           zip -qr /tmp/ANIMETRIC-source-review.zip app/src app/build.gradle.kts settings.gradle.kts build.gradle.kts gradle.properties 2>/dev/null || true
