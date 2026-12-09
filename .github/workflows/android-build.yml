@@ -340,7 +340,7 @@ jobs:
 
           # Display the gallery even before the user types. Search results retain the same visual cards.
           s = s.replace('            if (query.trim().length >= 2) {\n                item {\n                    Spacer(Modifier.height(8.dp))\n                    Text("نتائج البحث في مكتبة الأنمي"',
-                        '            if (query.trim().isNotEmpty() || catalogResults.isNotEmpty()) {\n                item {\n                    Spacer(Modifier.height(8.dp))\n                    Text(if (query.trim().isNotEmpty()) "نتائج البحث في مكتبة الأنمي" else "اكتشف الأنميات",')
+                        '            if (query.trim().isNotEmpty() || catalogResults.isNotEmpty()) {\n                item {\n                    Spacer(Modifier.height(8.dp))\n                    Text(if (query.trim().isNotEmpty()) "نتائج البحث في مكتبة الأنمي" else "اكتشف الأنميات")')
           # Make catalogue cover cards visually prominent and list status/episode/season information.
           s = s.replace('modifier = Modifier.size(width = 52.dp, height = 70.dp).clip(RoundedCornerShape(7.dp))',
                         'modifier = Modifier.size(width = 88.dp, height = 124.dp).clip(RoundedCornerShape(9.dp))')
@@ -358,6 +358,38 @@ jobs:
           p.write_text(s, encoding="utf-8")
           PY
 
+
+      - name: Build a curated 1000-title offline anime library
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/animetric/app/OfflineAnimeCatalog.kt")
+          s = p.read_text(encoding="utf-8")
+          old = '                score = score\n            )'
+          new = '                score = score,\n                status = item.optString("status", "").takeUnless { it == "null" }.orEmpty()\n            )'
+          if old not in s: raise SystemExit("Offline catalogue metadata anchor missing")
+          s = s.replace(old, new, 1)
+          old = '        return result\n    }'
+          new = """        // Curate 1,000 titles with real cover URLs, ordered by provider score.
+                // Both the initial shelf and search use this same bounded catalogue.
+                return result.asSequence()
+                    .filter { it.anime.imageUrl.isNotBlank() }
+                    .sortedByDescending { it.anime.score }
+                    .take(1000)
+                    .toList()
+            }"""
+          if old not in s: raise SystemExit("Offline catalogue return anchor missing")
+          s = s.replace(old, new, 1)
+          p.write_text(s, encoding="utf-8")
+
+          p = Path("app/src/main/java/com/animetric/app/MainActivity.kt")
+          s = p.read_text(encoding="utf-8")
+          old = 'val featured = withContext(Dispatchers.IO) { fetchFeaturedAnime() }'
+          new = 'val featured = withContext(Dispatchers.IO) { OfflineAnimeCatalog.browse(context, 80) }'
+          if old not in s: raise SystemExit("Featured shelf loader anchor missing")
+          s = s.replace(old, new, 1)
+          p.write_text(s, encoding="utf-8")
+          PY
       - name: Refine ANIMETRIC interface, safe insets and episode tracking
         run: |
           python3 - <<'PY'
